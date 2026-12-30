@@ -7,7 +7,7 @@ Bu projeyi internette yayınlamak ve herkesle paylaşmak için en kolay ve hızl
 Öncelikle projenizin çalışması için gerekli olan API anahtarını ayarlamamız gerekiyor.
 
 ### Güvenlik Uyarısı
-Proje kodlarında API anahtarını sildik ve güvenli bir yöntem olan "Environment Variable" (Ortam Değişkeni) sistemine geçtik. Bu sayede anahtarınız kodlarınızın içinde görünmez ve çalınmaz.
+API anahtarı kodda ya da bu belgede **asla** yazılmaz. Anahtar yalnızca sunucuda okunan `GEMINI_API_KEY` ortam değişkeninde durur. Adı `NEXT_PUBLIC_` ile başlamaz, çünkü o önek değeri tarayıcıya gönderir ve siteyi açan herkes anahtarı görebilir. Yapay zekâ çağrıları `src/app/api/*` altındaki sunucu route'larından yapılır.
 
 ## 2. Vercel ile Yayınlama (Adım Adım)
 
@@ -25,12 +25,12 @@ Eğer projeniz henüz GitHub'a yüklü değilse:
 2. GitHub listenizden `okuma-arkadasim` projesini seçin ve "Import" butonuna basın.
 
 ### Adım 4: Ayarlar ve API Anahtarı
-Bu adım **ÇOK ÖNEMLİDİR**. 
+Bu adım **ÇOK ÖNEMLİDİR**. Daha önce `NEXT_PUBLIC_GEMINI_API_KEY` tanımladıysanız onu silin.
 
 1. "Configure Project" ekranında **Environment Variables** bölümünü açın.
 2. Aşağıdaki bilgileri girin:
-   - **Key**: `NEXT_PUBLIC_GEMINI_API_KEY`
-   - **Value**: `AIzaSyBM-Y35wMvSoDIczDPh5LDjtdm3cWb9ZW4` (Buraya kendi anahtarınızı yazın)
+   - **Key**: `GEMINI_API_KEY`
+   - **Value**: Google AI Studio'dan aldığınız anahtar (buraya, belgeye değil, sadece Vercel'e yazın)
 3. "Add" butonuna basın.
 
 ### Adım 5: Deploy
@@ -44,6 +44,6 @@ Kendi bilgisayarınızda çalışmaya devam etmek için:
 1. Proje ana dizininde `.env.local` adında bir dosya oluşturun.
 2. İçine şunu yazın:
    ```
-   NEXT_PUBLIC_GEMINI_API_KEY=AIzaSyBM-Y35wMvSoDIczDPh5LDjtdm3cWb9ZW4
+   GEMINI_API_KEY=anahtariniz_buraya
    ```
 3. Dosyayı kaydedin. Artık `npm run dev` komutuyla sorunsuz çalışabilirsiniz.
