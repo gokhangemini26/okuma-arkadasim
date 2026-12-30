@@ -1,23 +1,23 @@
 import { Character, Story, ReadingSession } from './types';
-import { GoogleGenerativeAI } from "@google/generative-ai";
 
-const apiKey = process.env.NEXT_PUBLIC_GEMINI_API_KEY;
-if (!apiKey) console.warn("Missing NEXT_PUBLIC_GEMINI_API_KEY");
-
-const genAI = new GoogleGenerativeAI(apiKey || "mock-key");
-const storyModel = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+// Gemini anahtarı artık tarayıcıya gönderilmiyor. Tüm yapay zekâ çağrıları
+// src/app/api/* altındaki sunucu route'larından yapılıyor (GEMINI_API_KEY).
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+    const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || `İstek başarısız (${res.status})`);
+    return data as T;
+}
 
 export const AIService = {
     async generateStory(childName: string, characters: Character[]): Promise<Story> {
-        const characterNames = characters.map(c => c.name).join(', ');
-        const prompt = `Kullanıcının ismi: ${childName}\nSeçilen karakterler: ${characterNames}\n\nBu isimleri kullanarak didaktik ve sürükleyici bir hikaye yaz.\n\nKURALLAR:\n1. Hikaye EN AZ 300 kelime olmalı (Lütfen kısa kesme).\n2. Giriş, gelişme ve sonuç bölümleri belirgin olmalı.\n3. Olaylar ve mekanlar detaylı betimlenmeli.\n4. Okuyucular 5-10 yaş aralığında, dil akıcı ve anlaşılır olmalı.\n5. Etnik, ahlaki sorunlar içermemeli.\n6. Mutlaka bir başlığı olmalı.\n\nÇıktı formatı JSON olmalı:\n{\n  "title": "Hikaye Başlığı",\n  "content": "Hikaye metni... (Uzun ve detaylı)",\n  "theme": "Ana tema"\n}`;
+        const characterNames = characters.map(c => c.name);
         try {
-            const result = await storyModel.generateContent(prompt);
-            const text = result.response.text();
-            let cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-            const jsonMatch = cleanText.match(/\{[\s\S]*\}/);
-            if (jsonMatch) cleanText = jsonMatch[0];
-            const data = JSON.parse(cleanText);
+            const data = await postJson<{ title: string; content: string; theme: string }>("/api/story", { childName, characterNames });
             return { id: crypto.randomUUID(), title: data.title, content: data.content, theme: data.theme, createdAt: new Date(), characters };
         } catch (error: any) {
             console.error("Story generation failed:", error);
@@ -26,7 +26,7 @@ export const AIService = {
             return {
                 id: crypto.randomUUID(),
                 title: "Hata Oluştu",
-                content: `Üzgünüm, hikaye oluşturulurken bir sorun çıktı.\n\nHata Detayı: ${errorMessage}\n\nLütfen Vercel Environment Variables ayarlarını kontrol et.`,
+                content: `Üzgünüm, hikaye oluşturulurken bir sorun çıktı.\n\nHata Detayı: ${errorMessage}`,
                 theme: "Hata",
                 createdAt: new Date(),
                 characters
@@ -41,13 +41,8 @@ export const AIService = {
             reader.readAsDataURL(audioBlob);
         });
         const audioBase64 = await base64Promise;
-        const prompt = `Aşağ ıdaki ses kaydı, şu metnin okunmasıdır: "${storyText.substring(0, 100)}..."\n\nLütfen bu okumayı analiz et ve şu formatta JSON çıktısı ver.\nÖNEMLİ: Sadece JSON döndür, başka hiçbir metin ekleme.\n\n{\n  "correctWordCount": (okunan doğru kelime sayısı, sayı),\n  "accuracyScore": (0-100 arası doğruluk puanı, sayı),\n  "feedback": (çocuğa yönelik motive edici ve düzeltici kısa bir geri bildirim, Türkçe)\n}`;
         try {
-            const result = await storyModel.generateContent([prompt, { inlineData: { mimeType: "audio/webm", data: audioBase64 } }]);
-            const text = result.response.text();
-            const jsonMatch = text.match(/\{[\s\S]*\}/);
-            const cleanText = jsonMatch ? jsonMatch[0] : text.replace(/```json/g, '').replace(/```/g, '').trim();
-            const data = JSON.parse(cleanText);
+            const data = await postJson<{ correctWordCount: number; accuracyScore: number; feedback: string }>("/api/analyze", { audioBase64, storyText });
             const wpm = Math.round((data.correctWordCount / Math.max(1, durationSeconds)) * 60);
             return { wpm, accuracyScore: data.accuracyScore, feedback: data.feedback, wordCount: storyText.split(' ').length, durationSeconds };
         } catch (error) {
@@ -58,13 +53,12 @@ export const AIService = {
 
     async generateRewardImage(story: Story): Promise<string> {
         console.log("🎨 Starting image generation for:", story.title);
-        const promptRequest = `Based on this story, create a SHORT English description for a simple coloring page for kids 5-10.\n\nTitle: ${story.title}\nTheme: ${story.theme}\nStory: ${story.content.substring(0, 200)}...\n\nRequirements:\n- Maximum 15 words\n- Simple objects/characters only\n- No complex details\n- Focus on main character/scene\n- English only, no special characters\n\nExample: "happy cat playing with ball in garden"\n\nYour output (SHORT, simple English):`;
-
         try {
-            const promptModel = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-            console.log("📝 Generating prompt with Gemini 2.0 Flash...");
-            const result = await promptModel.generateContent(promptRequest);
-            const sceneDescription = result.response.text().trim();
+            const { sceneDescription } = await postJson<{ sceneDescription: string }>("/api/reward-prompt", {
+                title: story.title,
+                theme: story.theme,
+                content: story.content,
+            });
             console.log("✅ Scene:", sceneDescription);
 
             const finalPrompt = `coloring page for kids, ${sceneDescription}, black and white, line art, no shading`;
